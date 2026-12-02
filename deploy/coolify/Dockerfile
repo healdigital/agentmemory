@@ -8,16 +8,23 @@ ARG AGENTMEMORY_VERSION=0.9.28
 ARG III_VERSION=0.11.2
 ARG III_SDK_VERSION=0.11.2
 
+# upgrade : prend les correctifs Debian publiés depuis l'image de base
+# (libgnutls30, libbrotli1, perl-base : CRITICAL relevées par Trivy le 02/12/2026).
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends openssl ca-certificates tini gosu curl \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=iii-image /app/iii /usr/local/bin/iii
 
 WORKDIR /opt/agentmemory
-RUN printf '{"name":"agentmemory-deploy","version":"1.0.0","private":true,"overrides":{"iii-sdk":"%s"}}\n' "${III_SDK_VERSION}" > package.json \
+# overrides proxy-addr et cross-spawn : versions corrigées (CRITICAL Trivy, 02/12/2026).
+# npm est retiré une fois l'installation faite : il ne sert pas à l'exécution et ses
+# paquets embarqués (tar, cross-spawn) étaient vulnérables.
+RUN printf '{"name":"agentmemory-deploy","version":"1.0.0","private":true,"overrides":{"iii-sdk":"%s","proxy-addr":"2.0.8","cross-spawn":"7.1.0"}}\n' "${III_SDK_VERSION}" > package.json \
  && npm install "@agentmemory/agentmemory@${AGENTMEMORY_VERSION}" --omit=optional --no-fund --no-audit \
- && ln -s /opt/agentmemory/node_modules/.bin/agentmemory /usr/local/bin/agentmemory
+ && ln -s /opt/agentmemory/node_modules/.bin/agentmemory /usr/local/bin/agentmemory \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 ENV AGENTMEMORY_III_VERSION=${III_VERSION} \
     TINI_SUBREAPER=1
